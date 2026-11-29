@@ -81,8 +81,7 @@ public final class ConnectionHandler implements Runnable {
         }
     }
 
-    private ClientSession authenticate(MessageWriter writer, StartupMessage request)
-            throws IOException {
+    private ClientSession authenticate(MessageWriter writer, StartupMessage request) throws IOException {
         if (auth.statusCode() == Protocol.AUTH_OK) {
             writer.send(new AuthenticationOk());
             writer.flush();
@@ -129,8 +128,7 @@ public final class ConnectionHandler implements Runnable {
         writer.flush();
     }
 
-    private void commandLoop(MessageWriter writer, EngineSession engineSession)
-            throws IOException {
+    private void commandLoop(MessageWriter writer, EngineSession engineSession) throws IOException {
         while (true) {
             Message packet = reader.readNormal(socket);
             if (packet == null) {
@@ -156,12 +154,9 @@ public final class ConnectionHandler implements Runnable {
         }
     }
 
-    private void handleQuery(MessageWriter writer, EngineSession engineSession, String sql)
-            throws IOException {
+    private void handleQuery(MessageWriter writer, EngineSession engineSession, String sql) throws IOException {
         try {
-            List<QueryResult> results = sql.isBlank()
-                    ? List.of(new QueryResult.Empty())
-                    : engineSession.execute(sql);
+            List<QueryResult> results = sql.isBlank() ? List.of(new QueryResult.Empty()) : engineSession.execute(sql);
             for (QueryResult result : results) {
                 encoder.encode(writer, result);
             }
@@ -175,11 +170,4 @@ public final class ConnectionHandler implements Runnable {
         }
     }
 
-    private static int firstInt32(Message message) {
-        byte[] payload = message.getPayload();
-        if (payload == null || payload.length < 4) {
-            return -1;
-        }
-        return ByteBuffer.wrap(payload).getInt();
-    }
 }

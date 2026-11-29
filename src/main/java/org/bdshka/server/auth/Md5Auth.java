@@ -16,8 +16,7 @@ public final class Md5Auth implements AuthMechanism {
         if (secret == null || md5Salt == null) {
             return false;
         }
-        String inner = md5Hex((AuthMethod.password() + user)
-                .getBytes(StandardCharsets.UTF_8));
+        String inner = md5Hex((AuthMethod.password() + user).getBytes(StandardCharsets.UTF_8));
         byte[] innerBytes = inner.getBytes(StandardCharsets.UTF_8);
         byte[] combined = new byte[innerBytes.length + md5Salt.length];
         System.arraycopy(innerBytes, 0, combined, 0, innerBytes.length);

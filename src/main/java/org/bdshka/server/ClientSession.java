@@ -14,8 +14,7 @@ public final class ClientSession {
     private final int processId;
     private final int secretKey;
 
-    public ClientSession(EngineSession engineSession, String user, String database,
-                         Map<String, String> startupParameters, int processId, int secretKey) {
+    public ClientSession(EngineSession engineSession, String user, String database, Map<String, String> startupParameters, int processId, int secretKey) {
         this.engineSession = Objects.requireNonNull(engineSession, "engineSession");
         this.user = Objects.requireNonNull(user, "user");
         this.database = Objects.requireNonNull(database, "database");

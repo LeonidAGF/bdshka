@@ -22,10 +22,6 @@ public final class ErrorResponse implements ServerMessage {
         return new ErrorResponse("ERROR", sqlState, message);
     }
 
-    public static ErrorResponse fatal(String sqlState, String message) {
-        return new ErrorResponse("FATAL", sqlState, message);
-    }
-
     @Override
     public char type() {
         return Protocol.MSG_ERROR;
@@ -33,9 +29,7 @@ public final class ErrorResponse implements ServerMessage {
 
     @Override
     public void write(MessageWriter.Body body) {
-        body.byte1('S').cstring(severity)
-                .byte1('C').cstring(sqlState)
-                .byte1('M').cstring(message)
-                .byte1(0);
+        body.byte1('S').cstring(severity).byte1('C').cstring(sqlState).byte1('M').cstring(message).byte1(0);
+        //уровень ошибки, код ошибки,сообщение,0-нет больше полей
     }
 }

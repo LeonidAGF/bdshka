@@ -15,14 +15,36 @@ public final class MessageWriter {
     public static final class Body {
         private final ByteArrayOutputStream bos = new ByteArrayOutputStream();
 
-        public Body int32(int v) { bos.write(v >>> 24); bos.write(v >>> 16); bos.write(v >>> 8); bos.write(v); return this; }
-        public Body int16(int v) { bos.write(v >>> 8); bos.write(v); return this; }
-        public Body byte1(int v) { bos.write(v); return this; }
-        public Body bytes(byte[] b) { bos.writeBytes(b); return this; }
-        public Body cstring(String s) { bos.writeBytes(s.getBytes(StandardCharsets.UTF_8)); bos.write(0); return this; }
+        public Body int32(int v) {
+            bos.write(v >>> 24);
+            bos.write(v >>> 16);
+            bos.write(v >>> 8);
+            bos.write(v);
+            return this;
+        }
+        public Body int16(int v) {
+            bos.write(v >>> 8);
+            bos.write(v);
+            return this;
+        }
+        public Body byte1(int v) {
+            bos.write(v);
+            return this;
+        }
+        public Body bytes(byte[] b) {
+            bos.writeBytes(b);
+            return this;
+        }
+        public Body cstring(String s) {
+            bos.writeBytes(s.getBytes(StandardCharsets.UTF_8));
+            bos.write(0);
+            return this;
+        }
     }
 
-    public static Body body() { return new Body(); }
+    public static Body body() {
+        return new Body();
+    }
 
     public void send(char type, Body b) throws IOException {
         out.writeByte(type);
@@ -30,9 +52,9 @@ public final class MessageWriter {
         b.bos.writeTo(out);
     }
 
-    public void raw(int b) throws IOException { out.writeByte(b); }
-
-    public void flush() throws IOException { out.flush(); }
+    public void flush() throws IOException {
+        out.flush();
+    }
 
     public MessageWriter(SocketChannel channel) {
         this(Channels.newOutputStream(channel));

@@ -4,30 +4,22 @@ public final class Protocol {
 
     private Protocol() {
     }
-    // PostgreSQL protocol 3.0
-    public static final int PROTOCOL_VERSION = 196608;
-    // Frontend -> Backend
-    public static final byte MSG_QUERY = 'Q';
-    public static final byte MSG_TERMINATE = 'X';
-    // Backend -> Frontend
-    public static final byte MSG_AUTH = 'R';
-    public static final byte MSG_PARAMETER_STATUS = 'S';
-    public static final byte MSG_BACKEND_KEY_DATA = 'K';
-    public static final byte MSG_READY_FOR_QUERY = 'Z';
-    public static final byte MSG_ROW_DESCRIPTION = 'T';
-    public static final byte MSG_DATA_ROW = 'D';
-    public static final byte MSG_COMMAND_COMPLETE = 'C';
-    public static final byte MSG_EMPTY_QUERY = 'I';
-    public static final byte MSG_ERROR = 'E';
-    //AuthenticationRequest
-    //TRUST = AuthenticationOk
+    public static final int PROTOCOL_VERSION = 196608; //PostgreSQL protocol 3.0
+    //frontend to backend
+    public static final byte MSG_QUERY = 'Q';//sql запрос от коиента
+    public static final byte MSG_TERMINATE = 'X';//завершающее сообщение
+    //backend to frontend
+    public static final byte MSG_AUTH = 'R';//ауф
+    public static final byte MSG_READY_FOR_QUERY = 'Z';//готов принимать запросы, когда закончил обработку запроса и готов к следующему
+    public static final byte MSG_ROW_DESCRIPTION = 'T';//описание колонок результата
+    public static final byte MSG_DATA_ROW = 'D';//данные одной колонки
+    public static final byte MSG_COMMAND_COMPLETE = 'C';//sql команда выполнена
+    public static final byte MSG_EMPTY_QUERY = 'I';//пустой sql запрос
+    public static final byte MSG_ERROR = 'E';//ерор
+    //auth
     public static final int AUTH_OK = 0;
+    //transaction status
+    public static final byte TX_IDLE = 'I';//клиент не в транзакции
 
-    //Transaction status
-    public static final byte TX_IDLE = 'I';
-    public static final byte TX_IN_TRANSACTION = 'T';
-    public static final byte TX_FAILED = 'E';
-    // SQLSTATE
-    public static final String PROTOCOL_VIOLATION = "08P01";
-    public static final String INVALID_PASSWORD = "28P01";
+    public static final String PROTOCOL_VIOLATION = "08P01";//код ошибки нарушения протокола
 }

@@ -16,10 +16,13 @@ public final class QueryResultEncoder {
 
     public void encode(MessageWriter writer, QueryResult result) throws IOException {
         if (result instanceof QueryResult.Rows rows) {
+
             writer.send(new RowDescription(rows.columns()));
+
             for (Object[] row : rows.rows()) {
                 writer.send(new DataRow(row));
             }
+
             writer.send(new CommandComplete(commandTag(rows)));
         } else if (result instanceof QueryResult.Command command) {
             writer.send(new CommandComplete(command.tag()));

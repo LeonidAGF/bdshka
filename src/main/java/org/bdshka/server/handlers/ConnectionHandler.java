@@ -18,9 +18,7 @@ import org.bdshka.server.protocol.Protocol;
 import org.bdshka.server.protocol.client.QueryMessage;
 import org.bdshka.server.protocol.client.StartupMessage;
 import org.bdshka.server.protocol.server.AuthenticationOk;
-import org.bdshka.server.protocol.server.BackendKeyData;
 import org.bdshka.server.protocol.server.ErrorResponse;
-import org.bdshka.server.protocol.server.ParameterStatus;
 import org.bdshka.server.protocol.server.ReadyForQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +54,7 @@ public final class ConnectionHandler implements Runnable {
     private void handleConnection() throws IOException {
         MessageWriter writer = new MessageWriter(socket);
         Message startup = reader.readStartup(socket);
+
         if (startup == null) {
             throw new DbException(Protocol.PROTOCOL_VIOLATION, "No startup message received");
         }
@@ -65,7 +64,8 @@ public final class ConnectionHandler implements Runnable {
 
         writer.send(new AuthenticationOk());
         writer.flush();
-        ClientSession session = newSession(writer, request);
+
+        ClientSession session = newSession(request);
         if (session == null) {
             return;
         }
@@ -76,19 +76,11 @@ public final class ConnectionHandler implements Runnable {
         }
     }
 
-    private ClientSession newSession(MessageWriter writer, StartupMessage request) {
-        return new ClientSession(engine.openSession(), request.user(), request.database(),
-                request.parameters(), RANDOM.nextInt(), RANDOM.nextInt());
+    private ClientSession newSession(StartupMessage request) {
+        return new ClientSession(engine.openSession(), request.user(), request.database(), request.parameters(), RANDOM.nextInt(), RANDOM.nextInt());
     }
 
     private void sendWelcome(MessageWriter writer, ClientSession session) throws IOException {
-        writer.send(new ParameterStatus("server_version", "16.0 (bdshka 0.1)"));
-        writer.send(new ParameterStatus("server_encoding", "UTF8"));
-        writer.send(new ParameterStatus("client_encoding", "UTF8"));
-        writer.send(new ParameterStatus("DateStyle", "ISO, MDY"));
-        writer.send(new ParameterStatus("integer_datetimes", "on"));
-        writer.send(new ParameterStatus("standard_conforming_strings", "on"));
-        writer.send(new BackendKeyData(session.processId(), session.secretKey()));
         writer.send(new ReadyForQuery((char) Protocol.TX_IDLE));
         writer.flush();
     }
@@ -109,9 +101,7 @@ public final class ConnectionHandler implements Runnable {
                 }
                 default -> {
                     log.info("Unsupported message type '{}'", (char) packet.getType());
-                    writer.send(ErrorResponse.of(SqlStatus.FEATURE_NOT_SUPPORTED,
-                            "Message type '" + (char) packet.getType()
-                                    + "' is not supported yet"));
+                    writer.send(ErrorResponse.of(SqlStatus.FEATURE_NOT_SUPPORTED, "Message type '" + (char) packet.getType() + "' is not supported yet"));
                     writer.send(new ReadyForQuery(engineSession.transactionStatus()));
                 }
             }

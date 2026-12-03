@@ -1,17 +1,45 @@
 package org.bdshka;
 
+import org.bdshka.engine.SqlEngine;
+import org.bdshka.engine.SqlEngineImpl;
 import org.bdshka.server.Server;
-import org.bdshka.server.auth.AuthMethod;
+import org.bdshka.sql.SqlParser;
+import org.bdshka.sql.SqlParserImpl;
+import org.bdshka.sql.StatementExecutor;
+import org.bdshka.sql.TypeMapper;
+import org.bdshka.sql.TypeMapperImpl;
+import org.bdshka.sql.executors.CreateTableExecutor;
+import org.bdshka.sql.executors.DropTableExecutor;
+import org.bdshka.sql.executors.InsertExecutor;
+import org.bdshka.sql.executors.SelectExecutor;
+import org.bdshka.storage.MemoryStorage;
+import org.bdshka.storage.Storage;
+
+import java.util.List;
 
 import static org.bdshka.Constants.PORT;
 
 public class Main {
-    /**
-     * app start point
-     * @throws Exception
-     */
+
     public static void main(String[] args) throws Exception {
-        Server server = new Server(PORT, null, AuthMethod.parse(String.valueOf(AuthMethod.MD5)).create());
+
+        Storage storage = new MemoryStorage();
+        SqlParser parser = new SqlParserImpl();
+        TypeMapper typeMapper = new TypeMapperImpl();
+        List<StatementExecutor> executors = List.of(
+                new CreateTableExecutor(storage, typeMapper),
+                new InsertExecutor(storage),
+                new SelectExecutor(storage),
+                new DropTableExecutor(storage)
+        );
+        SqlEngine engine = new SqlEngineImpl(
+                parser,
+                executors
+        );
+        Server server = new Server(
+                PORT,
+                engine
+        );
         server.start();
     }
 }

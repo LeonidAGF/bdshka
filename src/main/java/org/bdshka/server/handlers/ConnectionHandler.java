@@ -1,7 +1,6 @@
 package org.bdshka.server.handlers;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
 import java.security.SecureRandom;
 import java.util.List;
@@ -12,16 +11,13 @@ import org.bdshka.engine.EngineSession;
 import org.bdshka.engine.QueryResult;
 import org.bdshka.engine.SqlEngine;
 import org.bdshka.server.ClientSession;
-import org.bdshka.server.auth.AuthMechanism;
 import org.bdshka.server.protocol.Message;
 import org.bdshka.server.protocol.MessageReader;
 import org.bdshka.server.protocol.MessageWriter;
 import org.bdshka.server.protocol.Protocol;
-import org.bdshka.server.protocol.client.PasswordMessage;
 import org.bdshka.server.protocol.client.QueryMessage;
 import org.bdshka.server.protocol.client.StartupMessage;
 import org.bdshka.server.protocol.server.AuthenticationOk;
-import org.bdshka.server.protocol.server.AuthenticationRequest;
 import org.bdshka.server.protocol.server.BackendKeyData;
 import org.bdshka.server.protocol.server.ErrorResponse;
 import org.bdshka.server.protocol.server.ParameterStatus;
@@ -33,18 +29,15 @@ public final class ConnectionHandler implements Runnable {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionHandler.class);
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final int SALT_LENGTH = 4;
 
     private final SocketChannel socket;
     private final SqlEngine engine;
-    private final AuthMechanism auth;
     private final MessageReader reader = new MessageReader();
     private final QueryResultEncoder encoder = new QueryResultEncoder();
 
-    public ConnectionHandler(SocketChannel socket, SqlEngine engine, AuthMechanism auth) {
+    public ConnectionHandler(SocketChannel socket, SqlEngine engine) {
         this.socket = socket;
         this.engine = engine;
-        this.auth = auth;
     }
 
     @Override
@@ -70,7 +63,9 @@ public final class ConnectionHandler implements Runnable {
         StartupMessage request = StartupMessage.fromPayload(startup.getPayload());
         log.info("Startup: user={}, database={}", request.user(), request.database());
 
-        ClientSession session = authenticate(writer, request);
+        writer.send(new AuthenticationOk());
+        writer.flush();
+        ClientSession session = newSession(writer, request);
         if (session == null) {
             return;
         }
@@ -79,37 +74,6 @@ public final class ConnectionHandler implements Runnable {
         try (EngineSession engineSession = session.engineSession()) {
             commandLoop(writer, engineSession);
         }
-    }
-
-    private ClientSession authenticate(MessageWriter writer, StartupMessage request)
-            throws IOException {
-        if (auth.statusCode() == Protocol.AUTH_OK) {
-            writer.send(new AuthenticationOk());
-            writer.flush();
-            return newSession(writer, request);
-        }
-        byte[] salt = new byte[SALT_LENGTH];
-        RANDOM.nextBytes(salt);
-        writer.send(new AuthenticationRequest(auth.statusCode(), salt));
-        writer.flush();
-
-        Message response = reader.readNormal(socket);
-        if (response == null || response.getType() != Protocol.MSG_PASSWORD) {
-            writer.send(ErrorResponse.fatal(Protocol.PROTOCOL_VIOLATION,
-                    "Expected password message"));
-            writer.flush();
-            return null;
-        }
-        PasswordMessage password = PasswordMessage.fromPayload(response.getPayload());
-        if (!auth.verify(request.user(), password.secret(), salt)) {
-            writer.send(ErrorResponse.fatal(Protocol.INVALID_PASSWORD,
-                    "password authentication failed for user \"" + request.user() + "\""));
-            writer.flush();
-            return null;
-        }
-        writer.send(new AuthenticationOk());
-        writer.flush();
-        return newSession(writer, request);
     }
 
     private ClientSession newSession(MessageWriter writer, StartupMessage request) {
@@ -129,8 +93,7 @@ public final class ConnectionHandler implements Runnable {
         writer.flush();
     }
 
-    private void commandLoop(MessageWriter writer, EngineSession engineSession)
-            throws IOException {
+    private void commandLoop(MessageWriter writer, EngineSession engineSession) throws IOException {
         while (true) {
             Message packet = reader.readNormal(socket);
             if (packet == null) {
@@ -156,12 +119,9 @@ public final class ConnectionHandler implements Runnable {
         }
     }
 
-    private void handleQuery(MessageWriter writer, EngineSession engineSession, String sql)
-            throws IOException {
+    private void handleQuery(MessageWriter writer, EngineSession engineSession, String sql) throws IOException {
         try {
-            List<QueryResult> results = sql.isBlank()
-                    ? List.of(new QueryResult.Empty())
-                    : engineSession.execute(sql);
+            List<QueryResult> results = sql.isBlank() ? List.of(new QueryResult.Empty()) : engineSession.execute(sql);
             for (QueryResult result : results) {
                 encoder.encode(writer, result);
             }
@@ -175,11 +135,4 @@ public final class ConnectionHandler implements Runnable {
         }
     }
 
-    private static int firstInt32(Message message) {
-        byte[] payload = message.getPayload();
-        if (payload == null || payload.length < 4) {
-            return -1;
-        }
-        return ByteBuffer.wrap(payload).getInt();
-    }
 }

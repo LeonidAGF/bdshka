@@ -1,5 +1,7 @@
 package org.bdshka;
 
+import org.bdshka.engine.SqlEngine;
+import org.bdshka.engine.SqlEngineImpl;
 import org.bdshka.server.Server;
 import org.bdshka.server.auth.AuthMethod;
 
@@ -11,7 +13,8 @@ public class Main {
      * @throws Exception
      */
     public static void main(String[] args) throws Exception {
-        Server server = new Server(PORT, null, AuthMethod.parse(String.valueOf(AuthMethod.MD5)).create());
+        SqlEngine engine = new SqlEngineImpl();
+        Server server = new Server(PORT, engine);
         server.start();
     }
 }

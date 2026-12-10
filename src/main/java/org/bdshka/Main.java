@@ -14,7 +14,9 @@ import org.bdshka.sql.executors.InsertExecutor;
 import org.bdshka.sql.executors.SelectExecutor;
 import org.bdshka.storage.MemoryStorage;
 import org.bdshka.storage.Storage;
+import org.bdshka.storage.disk.DiskStorage;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.bdshka.Constants.PORT;
@@ -23,7 +25,11 @@ public class Main {
 
     public static void main(String[] args) throws Exception {
 
-        Storage storage = new MemoryStorage();
+        String dataDirectory = System.getProperty(
+                "bdshka.data.dir", System.getenv("BDSHKA_DATA_DIR"));
+        Storage storage = dataDirectory == null || dataDirectory.isBlank()
+                ? new MemoryStorage()
+                : new DiskStorage(Path.of(dataDirectory));
         SqlParser parser = new SqlParserImpl();
         TypeMapper typeMapper = new TypeMapperImpl();
         List<StatementExecutor> executors = List.of(

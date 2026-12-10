@@ -21,7 +21,7 @@ public final class MemoryStorage implements Storage {
     }
 
     public MemoryStorage(int pageSize) {
-        if (pageSize < 1024) {
+        if (pageSize < TableImpl.MIN_PAGE_SIZE) {
             throw new IllegalArgumentException("Page size is too small: " + pageSize);
         }
         this.pageSize = pageSize;

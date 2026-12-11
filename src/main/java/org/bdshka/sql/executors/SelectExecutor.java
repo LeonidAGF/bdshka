@@ -70,8 +70,7 @@ public final class SelectExecutor implements StatementExecutor {
                 || select.getWithItemsList() != null || select.getJoins() != null || select.getLateralViews() != null) {
             throw unsupported("Expected SELECT from a single table");
         }
-        if (from.getAlias() != null || from.getSampleClause() != null || from.getPivot() != null
-                || from.getUnPivot() != null || from.getTimeTravel() != null || select.isUsingOnly()
+        if (TableReferences.hasAliasOrModifiers(from) || select.isUsingOnly()
                 || select.getSampleClause() != null) {
             throw unsupported("Table aliases and table modifiers are not supported");
         }

@@ -83,8 +83,7 @@ public final class UpdateExecutor implements StatementExecutor {
 
     private static String validate(Update update) {
         var target = update.getTable();
-        if (target == null || target.getAlias() != null || target.getSampleClause() != null
-                || target.getPivot() != null || target.getUnPivot() != null || target.getTimeTravel() != null
+        if (target == null || TableReferences.hasAliasOrModifiers(target)
                 || update.getFromItem() != null || update.getJoins() != null || update.getStartJoins() != null
                 || update.getWithItemsList() != null) {
             throw unsupported("Expected UPDATE of a single table");

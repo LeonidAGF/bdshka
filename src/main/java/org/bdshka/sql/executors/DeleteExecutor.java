@@ -55,8 +55,7 @@ public final class DeleteExecutor implements StatementExecutor {
 
     private static String validate(Delete delete) {
         var target = delete.getTable();
-        if (target == null || !delete.isHasFrom() || target.getAlias() != null || target.getSampleClause() != null
-                || target.getPivot() != null || target.getUnPivot() != null || target.getTimeTravel() != null
+        if (target == null || !delete.isHasFrom() || TableReferences.hasAliasOrModifiers(target)
                 || hasItems(delete.getTables()) || hasItems(delete.getUsingFromItemList())
                 || hasItems(delete.getJoins()) || hasItems(delete.getWithItemsList())) {
             throw unsupported("Expected DELETE FROM a single table");

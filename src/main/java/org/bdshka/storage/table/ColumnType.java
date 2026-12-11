@@ -12,7 +12,6 @@ public enum ColumnType {
         this.pgOid = pgOid;
     }
 
-    /** OID типа в PostgreSQL. Нужен для RowDescription. */
     public int pgOid() {
         return pgOid;
     }

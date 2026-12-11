@@ -27,6 +27,40 @@ final class Page {
         this.data = new byte[pageSize];
     }
 
+    static Page fromBytes(long id, byte[] data) {
+        Objects.requireNonNull(data, "data");
+        if (data.length < MIN_PAGE_SIZE) {
+            throw new IllegalArgumentException("Page data is too small: " + data.length);
+        }
+
+        Page page = new Page(id, data.length);
+        page.data = data.clone();
+        page.slotCount = readInt(page.data, 0);
+
+        int maxSlots = (data.length - HEADER_SIZE) / SLOT_SIZE;
+        if (page.slotCount < 0 || page.slotCount > maxSlots) {
+            throw new IllegalArgumentException("Invalid slot count: " + page.slotCount);
+        }
+
+        int directoryEnd = slotDirectoryEnd(page.slotCount);
+        for (int slot = 0; slot < page.slotCount; slot++) {
+            int offset = readInt(page.data, page.slotOffset(slot));
+            int length = readInt(page.data, page.slotOffset(slot) + Integer.BYTES);
+            if (length < DELETED) {
+                throw new IllegalArgumentException("Invalid row length: " + length);
+            }
+            if (length >= 0
+                    && (offset < directoryEnd || (long) offset + length > data.length)) {
+                throw new IllegalArgumentException("Row is outside of the page");
+            }
+        }
+        return page;
+    }
+
+    byte[] toBytes() {
+        return data.clone();
+    }
+
     long id() {
         return id;
     }

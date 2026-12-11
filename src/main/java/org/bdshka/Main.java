@@ -9,9 +9,11 @@ import org.bdshka.sql.StatementExecutor;
 import org.bdshka.sql.TypeMapper;
 import org.bdshka.sql.TypeMapperImpl;
 import org.bdshka.sql.executors.CreateTableExecutor;
+import org.bdshka.sql.executors.DeleteExecutor;
 import org.bdshka.sql.executors.DropTableExecutor;
 import org.bdshka.sql.executors.InsertExecutor;
 import org.bdshka.sql.executors.SelectExecutor;
+import org.bdshka.sql.executors.UpdateExecutor;
 import org.bdshka.storage.MemoryStorage;
 import org.bdshka.storage.Storage;
 import org.bdshka.storage.disk.DiskStorage;
@@ -35,6 +37,8 @@ public class Main {
         List<StatementExecutor> executors = List.of(
                 new CreateTableExecutor(storage, typeMapper),
                 new InsertExecutor(storage),
+                new UpdateExecutor(storage),
+                new DeleteExecutor(storage),
                 new SelectExecutor(storage),
                 new DropTableExecutor(storage)
         );

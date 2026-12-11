@@ -1,27 +1,20 @@
 package org.bdshka.sql.executors;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Predicate;
 import net.sf.jsqlparser.expression.Expression;
-import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
-import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import org.bdshka.base.DbException;
 import org.bdshka.base.SqlStatus;
 import org.bdshka.engine.QueryResult;
-import org.bdshka.sql.ExpressionToJavaValueMapper;
 import org.bdshka.sql.StatementExecutor;
 import org.bdshka.storage.Record;
 import org.bdshka.storage.RowCursor;
 import org.bdshka.storage.Schema;
 import org.bdshka.storage.Storage;
-import org.bdshka.storage.table.ColumnType;
-import org.bdshka.storage.table.ColumnValueConverter;
 import org.bdshka.storage.table.Table;
 
 public final class SelectExecutor implements StatementExecutor {
@@ -47,7 +40,7 @@ public final class SelectExecutor implements StatementExecutor {
                 .orElseThrow(() -> new DbException(SqlStatus.UNDEFINED_TABLE, "Unknown table: " + tableName));
         Schema schema = table.getSchema();
         List<Integer> positions = columnPositions(select, schema);
-        Predicate<Record> matches = wherePredicate(select.getWhere(), schema);
+        Predicate<Record> matches = WherePredicate.compile(select.getWhere(), schema);
 
         List<QueryResult.ResultColumn> columns = new ArrayList<>();
         for (int position : positions) {
@@ -102,7 +95,7 @@ public final class SelectExecutor implements StatementExecutor {
         if (select.getIntoTables() != null || select.getIntoTempTable() != null) {
             throw unsupported("SELECT INTO is not supported");
         }
-        return identifier(from.getFullyQualifiedName());
+        return SqlIdentifiers.identifier(from.getFullyQualifiedName());
     }
 
     private static List<Integer> columnPositions(PlainSelect select, Schema schema) {
@@ -116,61 +109,9 @@ public final class SelectExecutor implements StatementExecutor {
                 addAllColumnPositions(positions, schema.getColumns().size());
                 continue;
             }
-            positions.add(columnPosition(expression, schema));
+            positions.add(SqlIdentifiers.columnPosition(expression, schema));
         }
         return positions;
-    }
-
-    private static Predicate<Record> wherePredicate(Expression where, Schema schema) {
-        if (where == null) {
-            return record -> true;
-        }
-        if (!(where instanceof EqualsTo equals) || equals.getOldOracleJoinSyntax() != 0 || equals.getOraclePriorPosition() != 0) {
-            throw unsupported("Expected WHERE column = literal");
-        }
-        int position = columnPosition(equals.getLeftExpression(), schema);
-        var column = schema.getColumns().get(position);
-        Object literal = ExpressionToJavaValueMapper.map(equals.getRightExpression());
-        if (literal == null) {
-            return record -> false;
-        }
-        try {
-            ColumnType type = column.getType();
-            if (literal instanceof Number && (type == ColumnType.SMALLINT || type == ColumnType.INT || type == ColumnType.BIGINT)) {
-                BigDecimal expected = new BigDecimal(literal.toString());
-                return record -> equalValues(record.get(position), expected);
-            }
-            Object expected = ColumnValueConverter.convert(column, literal);
-            if (type == ColumnType.CHAR) {
-                String text = trimPadding((String) expected);
-                return record -> record.get(position) instanceof String value && text.equals(trimPadding(value));
-            }
-            return record -> equalValues(record.get(position), expected);
-        } catch (IllegalArgumentException e) {
-            throw new DbException(SqlStatus.DATATYPE_MISMATCH, e.getMessage(), e);
-        }
-    }
-
-    private static boolean equalValues(Object value, Object expected) {
-        if (value == null) {
-            return false;
-        }
-        if (expected instanceof BigDecimal decimal) {
-            BigDecimal actual = value instanceof BigDecimal number ? number : BigDecimal.valueOf(((Number) value).longValue());
-            return decimal.compareTo(actual) == 0;
-        }
-        if (expected instanceof Float || expected instanceof Double) {
-            return ((Number) value).doubleValue() == ((Number) expected).doubleValue() || value.equals(expected);
-        }
-        return expected.equals(value);
-    }
-
-    private static String trimPadding(String value) {
-        int end = value.length();
-        while (end > 0 && value.charAt(end - 1) == ' ') {
-            end--;
-        }
-        return value.substring(0, end);
     }
 
     private static void addAllColumnPositions(List<Integer> positions, int columnCount) {
@@ -182,25 +123,6 @@ public final class SelectExecutor implements StatementExecutor {
     private static boolean isPlainStar(Expression expression) {
         return expression instanceof AllColumns star && star.getClass() == AllColumns.class
                 && star.getExceptColumns() == null && star.getReplaceExpressions() == null;
-    }
-
-    private static int columnPosition(Expression expression, Schema schema) {
-        if (!(expression instanceof Column column) || column.getArrayConstructor() != null) {
-            throw unsupported("Expected a simple column name");
-        }
-        String name = identifier(column.getFullyQualifiedName());
-        try {
-            return schema.getColumnIndex(name);
-        } catch (IllegalArgumentException e) {
-            throw new DbException(SqlStatus.UNDEFINED_COLUMN, "Unknown column: " + name, e);
-        }
-    }
-
-    private static String identifier(String name) {
-        if (!name.matches("[A-Za-z_][A-Za-z_0-9$]*")) {
-            throw unsupported("Expected a simple unquoted identifier: " + name);
-        }
-        return name.toLowerCase(Locale.ROOT);
     }
 
     private static DbException unsupported(String message) {

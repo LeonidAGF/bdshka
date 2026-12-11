@@ -1,6 +1,7 @@
 package org.bdshka.storage.table;
 
 import java.util.Comparator;
+import java.util.Map;
 import java.util.Objects;
 
 import org.bdshka.storage.Cursor;
@@ -13,6 +14,7 @@ import org.bdshka.storage.btree.BTree;
 public final class TableImpl implements Table {
 
     public static final int DEFAULT_PAGE_SIZE = 8192;
+    public static final int MIN_PAGE_SIZE = Page.MIN_PAGE_SIZE;
 
     private static final int BTREE_DEGREE = 8;
 
@@ -20,6 +22,7 @@ public final class TableImpl implements Table {
     private final Schema schema;
     private final RecordCodec codec;
     private final int pageSize;
+    private final PageStore pageStore;
     private final BTree<Long, Page> pages;
     private final BTree<Key, RowId> primaryIndex;
 
@@ -28,10 +31,14 @@ public final class TableImpl implements Table {
     private Page lastPage;
 
     public TableImpl(String name, Schema schema) {
-        this(name, schema, DEFAULT_PAGE_SIZE);
+        this(name, schema, DEFAULT_PAGE_SIZE, null);
     }
 
     public TableImpl(String name, Schema schema, int pageSize) {
+        this(name, schema, pageSize, null);
+    }
+
+    public TableImpl(String name, Schema schema, int pageSize, PageStore pageStore) {
         Objects.requireNonNull(name, "name");
         if (name.isBlank()) {
             throw new IllegalArgumentException("Table name must not be blank");
@@ -47,8 +54,10 @@ public final class TableImpl implements Table {
 
         this.pageSize = pageSize;
         this.codec = new RecordCodec(schema);
+        this.pageStore = pageStore;
         this.pages = new BTree<>(BTREE_DEGREE, Comparator.comparingLong(Long::longValue));
         this.primaryIndex = new BTree<>(BTREE_DEGREE, Comparator.naturalOrder());
+        loadPages();
     }
 
     @Override
@@ -131,6 +140,7 @@ public final class TableImpl implements Table {
 
         byte[] newRow = codec.encode(newValues);
         page.update(rowId.slot(), newRow);
+        persist(page);
 
         if (keyChanged) {
             RowId indexed = primaryIndex.get(oldKey);
@@ -161,6 +171,7 @@ public final class TableImpl implements Table {
                 primaryIndex.remove(key);
             }
             rowCount--;
+            persist(page);
         }
     }
 
@@ -181,6 +192,7 @@ public final class TableImpl implements Table {
         if (page != null) {
             slot = page.insert(row);
             if (slot >= 0) {
+                persist(page);
                 return new RowId(page.id(), slot);
             }
         }
@@ -192,8 +204,58 @@ public final class TableImpl implements Table {
                     "Row does not fit into an empty page of size " + pageSize);
         }
         pages.put(page.id(), page);
+        persist(page);
         lastPage = page;
         return new RowId(page.id(), slot);
+    }
+
+    private void loadPages() {
+        if (pageStore == null) {
+            return;
+        }
+
+        Map<Long, byte[]> storedPages = pageStore.loadAll();
+        long maxPageId = 0;
+        for (Map.Entry<Long, byte[]> entry : storedPages.entrySet()) {
+            Page page = Page.fromBytes(entry.getKey(), entry.getValue());
+            if (page.pageSize() != pageSize) {
+                throw new IllegalStateException(
+                        "Page size mismatch for table " + name + ": " + page.pageSize()
+                                + " instead of " + pageSize);
+            }
+
+            pages.put(page.id(), page);
+            indexPage(page);
+            rowCount += page.liveCount();
+            if (page.id() > maxPageId) {
+                maxPageId = page.id();
+                lastPage = page;
+            }
+        }
+        nextPageId = maxPageId + 1;
+    }
+
+    private void indexPage(Page page) {
+        for (int slot = 0; slot < page.slotCount(); slot++) {
+            byte[] row = page.read(slot);
+            if (row == null) {
+                continue;
+            }
+
+            Key key = codec.keyOf(codec.decodeValues(row, 0, row.length));
+            RowId rowId = new RowId(page.id(), slot);
+            if (primaryIndex.containsKey(key)) {
+                throw new IllegalStateException(
+                        "Duplicate primary key in table " + name + ": " + key);
+            }
+            primaryIndex.put(key, rowId);
+        }
+    }
+
+    private void persist(Page page) {
+        if (pageStore != null) {
+            pageStore.save(page.id(), page.toBytes());
+        }
     }
 
     private Page requirePage(RowId rowId) {

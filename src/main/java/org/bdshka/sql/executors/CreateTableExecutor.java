@@ -21,7 +21,6 @@ import org.bdshka.storage.table.ColumnType;
 public final class CreateTableExecutor implements StatementExecutor {
 
     private static final Pattern TYPE = Pattern.compile("([A-Za-z][A-Za-z0-9 ]*?)(?:\\s*\\(\\s*(\\d+)\\s*\\))?");
-    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z_0-9$]*");
 
     private final Storage storage;
     private final TypeMapper typeMapper;
@@ -43,7 +42,7 @@ public final class CreateTableExecutor implements StatementExecutor {
         }
         validate(create);
 
-        String tableName = identifier(create.getTable().getFullyQualifiedName());
+        String tableName = SqlIdentifiers.identifier(create.getTable().getFullyQualifiedName());
         List<Column> columns = new ArrayList<>();
 
         for (ColumnDefinition definition : create.getColumnDefinitions()) {
@@ -67,7 +66,7 @@ public final class CreateTableExecutor implements StatementExecutor {
     }
 
     private Column toColumn(ColumnDefinition definition, int position) {
-        String name = identifier(definition.getColumnName());
+        String name = SqlIdentifiers.identifier(definition.getColumnName());
         String declaration = definition.getColDataType().toString().strip();
         Matcher matcher = TYPE.matcher(declaration);
         if (!matcher.matches()) {
@@ -101,14 +100,6 @@ public final class CreateTableExecutor implements StatementExecutor {
             throw unsupported("Unsupported constraint on " + name + ": " + constraint);
         }
         return new Column(name, type, position, nullable, null, maxLength, primaryKey, primaryKey);
-    }
-
-    private static String identifier(String name) {
-        if (!IDENTIFIER.matcher(name).matches()) {
-            throw unsupported("Expected a simple unquoted identifier: " + name);
-        }
-
-        return name.toLowerCase(Locale.ROOT);
     }
 
     private static DbException unsupported(String message) {

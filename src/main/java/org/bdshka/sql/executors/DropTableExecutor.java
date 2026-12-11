@@ -1,6 +1,5 @@
 package org.bdshka.sql.executors;
 
-import java.util.Locale;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.drop.Drop;
 import org.bdshka.base.DbException;
@@ -40,10 +39,6 @@ public final class DropTableExecutor implements StatementExecutor {
             throw new DbException(SqlStatus.FEATURE_NOT_SUPPORTED, "Unsupported DROP TABLE option");
         }
 
-        String name = drop.getName().getFullyQualifiedName();
-        if (!name.matches("[A-Za-z_][A-Za-z_0-9$]*")) {
-            throw new DbException(SqlStatus.FEATURE_NOT_SUPPORTED, "Expected a simple unquoted table name");
-        }
-        return name.toLowerCase(Locale.ROOT);
+        return SqlIdentifiers.identifier(drop.getName().getFullyQualifiedName(), "Expected a simple unquoted table name");
     }
 }

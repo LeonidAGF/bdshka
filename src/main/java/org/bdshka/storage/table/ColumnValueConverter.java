@@ -6,8 +6,18 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.temporal.ChronoField;
 
 public final class ColumnValueConverter {
+
+    private static final DateTimeFormatter SQL_TIMESTAMP = new DateTimeFormatterBuilder()
+            .appendPattern("yyyy-MM-dd HH:mm:ss")
+            .optionalStart()
+            .appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true)
+            .optionalEnd()
+            .toFormatter();
 
     private ColumnValueConverter() {}
 
@@ -185,9 +195,19 @@ public final class ColumnValueConverter {
         }
         if (value instanceof String text) {
             try {
+                return LocalDateTime.parse(text, SQL_TIMESTAMP);
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // пробуем другие форматы
+            }
+            try {
                 return LocalDateTime.parse(text);
             } catch (java.time.format.DateTimeParseException ignored) {
-                // ниже пробуем разобрать как Instant
+                // пробуем дату без времени
+            }
+            try {
+                return LocalDate.parse(text).atStartOfDay();
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // пробуем разобрать как Instant
             }
             try {
                 return LocalDateTime.ofInstant(Instant.parse(text), ZoneOffset.UTC);

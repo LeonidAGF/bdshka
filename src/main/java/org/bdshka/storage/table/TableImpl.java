@@ -21,6 +21,7 @@ public final class TableImpl implements Table {
     private final String name;
     private final Schema schema;
     private final RecordCodec codec;
+    private final boolean hasPrimaryKey;
     private final int pageSize;
     private final PageStore pageStore;
     private final BTree<Long, Page> pages;
@@ -29,6 +30,7 @@ public final class TableImpl implements Table {
     private long nextPageId = 1;
     private long rowCount;
     private Page lastPage;
+    private boolean dropped;
 
     public TableImpl(String name, Schema schema) {
         this(name, schema, DEFAULT_PAGE_SIZE, null);
@@ -48,12 +50,10 @@ public final class TableImpl implements Table {
         if (pageSize < Page.MIN_PAGE_SIZE) {
             throw new IllegalArgumentException("Page size is too small: " + pageSize);
         }
-        if (schema.getColumns().stream().noneMatch(Column::isPrimaryKey)) {
-            throw new IllegalArgumentException("Table schema must define a primary key");
-        }
 
         this.pageSize = pageSize;
         this.codec = new RecordCodec(schema);
+        this.hasPrimaryKey = !schema.getPrimaryKeyIndexes().isEmpty();
         this.pageStore = pageStore;
         this.pages = new BTree<>(BTREE_DEGREE, Comparator.comparingLong(Long::longValue));
         this.primaryIndex = new BTree<>(BTREE_DEGREE, Comparator.naturalOrder());
@@ -100,23 +100,30 @@ public final class TableImpl implements Table {
     }
 
     @Override
-    public RowId insert(Record data) {
+    public synchronized RowId insert(Record data) {
+        ensureActive();
         Objects.requireNonNull(data, "data");
         Object[] values = codec.normalize(data);
-        Key key = codec.keyOf(values);
-        if (primaryIndex.containsKey(key)) {
-            throw new IllegalArgumentException("Duplicate primary key: " + key);
+        Key key = null;
+        if (hasPrimaryKey) {
+            key = codec.keyOf(values);
+            if (primaryIndex.containsKey(key)) {
+                throw new IllegalArgumentException("Duplicate primary key: " + key);
+            }
         }
 
         byte[] row = codec.encode(values);
         RowId rowId = appendRow(row);
-        primaryIndex.put(key, rowId);
+        if (hasPrimaryKey) {
+            primaryIndex.put(key, rowId);
+        }
         rowCount++;
         return rowId;
     }
 
     @Override
-    public void update(RowId rowId, Record data) {
+    public synchronized void update(RowId rowId, Record data) {
+        ensureActive();
         Objects.requireNonNull(rowId, "rowId");
         Objects.requireNonNull(data, "data");
 
@@ -126,15 +133,20 @@ public final class TableImpl implements Table {
             throw new IllegalArgumentException("Row does not exist: " + rowId);
         }
 
-        Key oldKey = codec.keyOf(codec.decodeValues(oldRow, 0, oldRow.length));
+        Key oldKey = null;
+        Key newKey = null;
+        boolean keyChanged = false;
         Object[] newValues = codec.normalize(data);
-        Key newKey = codec.keyOf(newValues);
-        boolean keyChanged = newKey.compareTo(oldKey) != 0;
+        if (hasPrimaryKey) {
+            oldKey = codec.keyOf(codec.decodeValues(oldRow, 0, oldRow.length));
+            newKey = codec.keyOf(newValues);
+            keyChanged = newKey.compareTo(oldKey) != 0;
 
-        if (keyChanged) {
-            RowId existing = primaryIndex.get(newKey);
-            if (existing != null && !existing.equals(rowId)) {
-                throw new IllegalArgumentException("Duplicate primary key: " + newKey);
+            if (keyChanged) {
+                RowId existing = primaryIndex.get(newKey);
+                if (existing != null && !existing.equals(rowId)) {
+                    throw new IllegalArgumentException("Duplicate primary key: " + newKey);
+                }
             }
         }
 
@@ -142,7 +154,7 @@ public final class TableImpl implements Table {
         page.update(rowId.slot(), newRow);
         persist(page);
 
-        if (keyChanged) {
+        if (hasPrimaryKey && keyChanged) {
             RowId indexed = primaryIndex.get(oldKey);
             if (rowId.equals(indexed)) {
                 primaryIndex.remove(oldKey);
@@ -152,7 +164,8 @@ public final class TableImpl implements Table {
     }
 
     @Override
-    public void delete(RowId rowId) {
+    public synchronized void delete(RowId rowId) {
+        ensureActive();
         Objects.requireNonNull(rowId, "rowId");
 
         Page page = pages.get(rowId.pageId());
@@ -164,15 +177,24 @@ public final class TableImpl implements Table {
             return;
         }
 
-        Key key = codec.keyOf(codec.decodeValues(row, 0, row.length));
+        Key key = null;
+        if (hasPrimaryKey) {
+            key = codec.keyOf(codec.decodeValues(row, 0, row.length));
+        }
         if (page.delete(rowId.slot())) {
-            RowId indexed = primaryIndex.get(key);
-            if (rowId.equals(indexed)) {
-                primaryIndex.remove(key);
+            if (hasPrimaryKey) {
+                RowId indexed = primaryIndex.get(key);
+                if (rowId.equals(indexed)) {
+                    primaryIndex.remove(key);
+                }
             }
             rowCount--;
             persist(page);
         }
+    }
+
+    public synchronized void invalidate() {
+        dropped = true;
     }
 
     // Количество строк, которые сейчас хранятся в таблице.
@@ -225,7 +247,9 @@ public final class TableImpl implements Table {
             }
 
             pages.put(page.id(), page);
-            indexPage(page);
+            if (hasPrimaryKey) {
+                indexPage(page);
+            }
             rowCount += page.liveCount();
             if (page.id() > maxPageId) {
                 maxPageId = page.id();
@@ -249,6 +273,12 @@ public final class TableImpl implements Table {
                         "Duplicate primary key in table " + name + ": " + key);
             }
             primaryIndex.put(key, rowId);
+        }
+    }
+
+    private void ensureActive() {
+        if (dropped) {
+            throw new IllegalStateException("Table has been dropped: " + name);
         }
     }
 

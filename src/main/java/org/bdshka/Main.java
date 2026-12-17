@@ -27,11 +27,8 @@ public class Main {
 
     public static void main(String[] args) throws Exception {
 
-        String dataDirectory = System.getProperty(
-                "bdshka.data.dir", System.getenv("BDSHKA_DATA_DIR"));
-        Storage storage = dataDirectory == null || dataDirectory.isBlank()
-                ? new MemoryStorage()
-                : new DiskStorage(Path.of(dataDirectory));
+        String dataDirectory = System.getProperty("bdshka.data.dir", System.getenv("BDSHKA_DATA_DIR"));
+        Storage storage = dataDirectory == null || dataDirectory.isBlank() ? new MemoryStorage() : new DiskStorage(Path.of(dataDirectory));
         SqlParser parser = new SqlParserImpl();
         TypeMapper typeMapper = new TypeMapperImpl();
         List<StatementExecutor> executors = List.of(
@@ -42,14 +39,8 @@ public class Main {
                 new SelectExecutor(storage),
                 new DropTableExecutor(storage)
         );
-        SqlEngine engine = new SqlEngineImpl(
-                parser,
-                executors
-        );
-        Server server = new Server(
-                PORT,
-                engine
-        );
+        SqlEngine engine = new SqlEngineImpl(parser, executors);
+        Server server = new Server(PORT, engine);
         server.start();
     }
 }

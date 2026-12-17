@@ -1,7 +1,6 @@
 package org.bdshka.sql.executors;
 
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.statement.Statement;
@@ -55,12 +54,7 @@ public final class InsertExecutor implements StatementExecutor {
     }
 
     private static int resolveColumnPosition(Schema schema, String name, Set<Integer> assignedColumns) {
-        int position;
-        try {
-            position = schema.getColumnIndex(name);
-        } catch (IllegalArgumentException e) {
-            throw new DbException(SqlStatus.UNDEFINED_COLUMN, "Unknown column: " + name, e);
-        }
+        int position = SqlIdentifiers.columnPosition(name, schema);
         if (!assignedColumns.add(position)) {
             throw new DbException("42701", "Column specified twice: " + name);
         }
@@ -77,7 +71,7 @@ public final class InsertExecutor implements StatementExecutor {
                 || insert.getReturningClause() != null) {
             throw new DbException(SqlStatus.FEATURE_NOT_SUPPORTED, "Expected a single-row INSERT ... VALUES");
         }
-        String tableName = insert.getTable().getFullyQualifiedName().toLowerCase(Locale.ROOT);
+        String tableName = SqlIdentifiers.normalize(insert.getTable().getFullyQualifiedName());
         Table table = storage.findTable(tableName)
                 .orElseThrow(() -> new DbException(SqlStatus.UNDEFINED_TABLE, "Unknown table: " + tableName));
         Schema schema = table.getSchema();

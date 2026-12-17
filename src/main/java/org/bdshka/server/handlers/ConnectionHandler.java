@@ -26,8 +26,6 @@ import org.slf4j.LoggerFactory;
 public final class ConnectionHandler implements Runnable {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionHandler.class);
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final SocketChannel socket;
     private final SqlEngine engine;
     private final MessageReader reader = new MessageReader();
@@ -77,7 +75,7 @@ public final class ConnectionHandler implements Runnable {
     }
 
     private ClientSession newSession(StartupMessage request) {
-        return new ClientSession(engine.openSession(), request.user(), request.database(), request.parameters(), RANDOM.nextInt(), RANDOM.nextInt());
+        return new ClientSession(engine.openSession(), request.user(), request.database(), request.parameters());
     }
 
     private void sendWelcome(MessageWriter writer, ClientSession session) throws IOException {

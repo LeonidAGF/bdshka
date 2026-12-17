@@ -90,6 +90,9 @@ public final class DiskStorage implements Storage {
             }
             return;
         }
+        if (existing instanceof TableImpl tableImpl) {
+            tableImpl.invalidate();
+        }
         deleteDirectory(directory);
         tables.remove(name);
     }

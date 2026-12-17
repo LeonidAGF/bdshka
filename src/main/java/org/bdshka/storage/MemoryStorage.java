@@ -42,8 +42,15 @@ public final class MemoryStorage implements Storage {
     @Override
     public void dropTable(String name, boolean ifExists) {
         requireTableName(name);
-        if (tables.remove(name) == null && !ifExists) {
-            throw new IllegalArgumentException("Table not found: " + name);
+        Table removed = tables.remove(name);
+        if (removed == null) {
+            if (!ifExists) {
+                throw new IllegalArgumentException("Table not found: " + name);
+            }
+            return;
+        }
+        if (removed instanceof TableImpl tableImpl) {
+            tableImpl.invalidate();
         }
     }
 

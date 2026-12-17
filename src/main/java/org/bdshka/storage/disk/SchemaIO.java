@@ -5,15 +5,10 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -23,6 +18,7 @@ import org.bdshka.storage.SchemaImpl;
 import org.bdshka.storage.table.Column;
 import org.bdshka.storage.table.ColumnType;
 import org.bdshka.storage.table.ColumnValueConverter;
+import org.bdshka.storage.table.ColumnValueIO;
 
 final class SchemaIO {
 
@@ -70,7 +66,7 @@ final class SchemaIO {
                     if (defaultValue != null) {
                         Object canonical =
                                 ColumnValueConverter.convert(column, defaultValue);
-                        writeValue(output, column.getType(), canonical);
+                        ColumnValueIO.writeValue(output, column.getType(), canonical);
                     }
                 }
             }
@@ -111,7 +107,7 @@ final class SchemaIO {
                 boolean primaryKey = input.readBoolean();
                 boolean unique = input.readBoolean();
                 Object defaultValue = input.readBoolean()
-                        ? readValue(input, type)
+                        ? ColumnValueIO.readValue(input, type)
                         : null;
                 columns.add(new Column(name, type, position, nullable,
                         defaultValue, maxLength, primaryKey, unique));
@@ -120,75 +116,6 @@ final class SchemaIO {
         } catch (IOException exception) {
             throw new UncheckedIOException("Failed to read schema from " + file, exception);
         }
-    }
-
-    private static void writeValue(DataOutputStream output, ColumnType type, Object value)
-            throws IOException {
-        switch (type) {
-            case SMALLINT -> output.writeShort((Short) value);
-            case INT -> output.writeInt((Integer) value);
-            case BIGINT -> output.writeLong((Long) value);
-            case DOUBLE -> output.writeDouble((Double) value);
-            case REAL -> output.writeFloat((Float) value);
-            case DECIMAL -> writeString(output, value.toString());
-            case BOOLEAN -> output.writeBoolean((Boolean) value);
-            case VARCHAR, CHAR, TEXT -> writeString(output, (String) value);
-            case DATE -> output.writeLong(((LocalDate) value).toEpochDay());
-            case TIME -> output.writeLong(((LocalTime) value).toNanoOfDay());
-            case TIMESTAMP -> {
-                LocalDateTime timestamp = (LocalDateTime) value;
-                output.writeLong(timestamp.toLocalDate().toEpochDay());
-                output.writeLong(timestamp.toLocalTime().toNanoOfDay());
-            }
-            case BYTEA -> {
-                byte[] bytes = (byte[]) value;
-                output.writeInt(bytes.length);
-                output.write(bytes);
-            }
-        }
-    }
-
-    private static Object readValue(DataInputStream input, ColumnType type) throws IOException {
-        return switch (type) {
-            case SMALLINT -> input.readShort();
-            case INT -> input.readInt();
-            case BIGINT -> input.readLong();
-            case DOUBLE -> input.readDouble();
-            case REAL -> input.readFloat();
-            case DECIMAL -> new BigDecimal(readString(input));
-            case BOOLEAN -> input.readBoolean();
-            case VARCHAR, CHAR, TEXT -> readString(input);
-            case DATE -> LocalDate.ofEpochDay(input.readLong());
-            case TIME -> LocalTime.ofNanoOfDay(input.readLong());
-            case TIMESTAMP -> LocalDateTime.of(
-                    LocalDate.ofEpochDay(input.readLong()),
-                    LocalTime.ofNanoOfDay(input.readLong()));
-            case BYTEA -> {
-                int length = input.readInt();
-                if (length < 0) {
-                    throw new IOException("Invalid byte array length: " + length);
-                }
-                byte[] bytes = new byte[length];
-                input.readFully(bytes);
-                yield bytes;
-            }
-        };
-    }
-
-    private static void writeString(DataOutputStream output, String value) throws IOException {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeInt(bytes.length);
-        output.write(bytes);
-    }
-
-    private static String readString(DataInputStream input) throws IOException {
-        int length = input.readInt();
-        if (length < 0) {
-            throw new IOException("Invalid string length: " + length);
-        }
-        byte[] bytes = new byte[length];
-        input.readFully(bytes);
-        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     private static void moveAtomically(Path source, Path target) throws IOException {
